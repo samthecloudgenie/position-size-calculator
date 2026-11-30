@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Position Size Calculator</title>
+<meta name="description" content="Fast lot size calculator for forex, indices, metals and crypto.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0b0f0d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PosSize">
+<link rel="preload" href="geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+  @font-face{
+    font-family:'Geist';
+    font-style:normal;
+    font-weight:100 900;
+    font-display:swap;
+    src:url('geist-latin.woff2') format('woff2');
+  }
+  /* ==========================================================
+     THEME COLORS: change a hex value here and it updates
+     everywhere in the app. (Hex = #RRGGBB, red/green/blue.)
+     ========================================================== */
+  :root{
+    color-scheme:dark;
+    --bg:#0b0f0d;            /* page background */
+    --card:#111713;          /* the two big cards */
+    --field:#080b09;         /* input boxes and the % / $ switch */
+    --line:#222b25;          /* thin borders and dividers */
+    --card-line:#1f4d34;     /* green outline around the cards */
+    --text:#ffffff;          /* all text */
+    --placeholder:#9bb5a8;   /* hint text inside empty inputs */
+    --green:#4fd69c;         /* main green: lot size, switches, highlights */
+    --green-soft:rgba(79,214,156,.16);  /* faint green tint on hover / selected */
+    --red:#ff8d7a;           /* error messages */
+    --menu:#151c18;          /* instrument search dropdown background */
+    --switch-off:#2f3a34;    /* toggle switch when it is off */
+    --sans:'Geist',system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html{background:var(--bg);}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--sans);
+    font-size:16px;
+    line-height:1.4;
+    -webkit-font-smoothing:antialiased;
+    padding:calc(22px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom));
+  }
+  .wrap{max-width:460px;margin:0 auto;}
+
+  h1{
+    display:flex;align-items:center;gap:10px;
+    margin:4px 0 20px;
+    font-size:22px;font-weight:650;letter-spacing:-.015em;
+  }
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--green);flex:none;}
+
+  .card{
+    background:var(--card);
+    border:1px solid var(--card-line);
+    border-radius:14px;
+    padding:20px 18px;
+    margin-bottom:14px;
+  }
+  .field{margin-bottom:18px;}
+  .field:last-child{margin-bottom:0;}
+  label,.lbl{display:block;margin-bottom:8px;font-size:14px;font-weight:500;color:var(--text);}
+
+  input,select{
+    width:100%;height:50px;padding:0 14px;
+    background:var(--field);
+    border:1px solid var(--line);
+    border-radius:10px;
+    color:var(--text);
+    font-family:inherit;font-size:16px;
+    font-variant-numeric:tabular-nums;
+    outline:none;
+    transition:border-color .15s, box-shadow .15s;
+  }
+  input::placeholder{color:var(--placeholder);opacity:1;}
+  input:focus,select:focus{border-color:var(--green);box-shadow:0 0 0 3px var(--green-soft);}
+  input[type=number]{-moz-appearance:textfield;appearance:textfield;}
+  input[type=number]::-webkit-outer-spin-button,
+  input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
+  select{
+    appearance:none;-webkit-appearance:none;padding-right:38px;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 14px center;
+  }
+
+  /* Instrument combobox */
+  .combo{position:relative;}
+  .combo input{padding-right:40px;font-weight:500;}
+  .chev{position:absolute;right:14px;top:50%;width:12px;height:8px;margin-top:-4px;pointer-events:none;transition:transform .15s;}
+  .combo.open .chev{transform:rotate(180deg);}
+  .list{
+    position:absolute;z-index:30;left:0;right:0;top:calc(100% + 6px);
+    max-height:min(340px,52vh);overflow-y:auto;overscroll-behavior:contain;
+    background:var(--menu);
+    border:1px solid var(--card-line);
+    border-radius:12px;
+    box-shadow:0 16px 40px rgba(0,0,0,.55);
+    padding:0 0 4px;
+  }
+  .list[hidden]{display:none;}
+  .grp{
+    position:sticky;top:0;z-index:1;
+    background:var(--menu);
+    padding:12px 14px 8px;
+    font-size:13px;font-weight:650;
+    border-bottom:1px solid var(--line);
+  }
+  .opt{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:12px 14px;cursor:pointer;}
+  .opt .sym{font-weight:600;}
+  .opt .nm{font-size:14px;font-weight:400;text-align:right;}
+  .opt.active,.opt:hover{background:var(--green-soft);}
+  .empty{padding:14px;font-size:14px;}
+
+  /* Risk */
+  .risk-row{display:flex;gap:10px;}
+  .risk-row input{flex:1;min-width:0;}
+  .seg{display:flex;flex:none;gap:3px;padding:3px;background:var(--field);border:1px solid var(--line);border-radius:10px;}
+  .seg button{
+    width:46px;border:0;border-radius:7px;background:transparent;color:var(--text);
+    font-family:inherit;font-size:16px;font-weight:600;cursor:pointer;
+  }
+  .seg button.on{background:var(--green);color:#052014;}
+  .chips{display:flex;gap:8px;margin-top:10px;}
+  .chip{
+    padding:8px 16px;border-radius:999px;
+    border:1px solid var(--line);background:transparent;color:var(--text);
+    font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;
+  }
+  .chip.on{border-color:var(--green);background:var(--green-soft);}
+
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  .row2 .field{margin-bottom:0;}
+  .row2-wrap{margin-bottom:18px;}
+
+  /* Toggles */
+  .trow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;}
+  .trow span{font-size:15px;font-weight:500;}
+  .switch{
+    position:relative;flex:none;width:48px;height:28px;padding:0;
+    border:0;border-radius:14px;background:var(--switch-off);cursor:pointer;transition:background .15s;
+  }
+  .switch::after{
+    content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;
+    border-radius:50%;background:#fff;transition:transform .15s;
+  }
+  .switch[aria-checked="true"]{background:var(--green);}
+  .switch[aria-checked="true"]::after{transform:translateX(20px);}
+
+  .conv{display:none;margin-top:18px;}
+  .conv.show{display:block;}
+  .conv-grid{display:grid;grid-template-columns:112px 1fr;gap:12px;}
+  .hint{margin:8px 0 0;font-size:13px;}
+  .hint[hidden]{display:none;}
+
+  .err{
+    display:none;margin-top:18px;padding:12px 14px;border-radius:10px;
+    background:rgba(255,141,122,.1);border:1px solid rgba(255,141,122,.5);
+    font-size:14px;
+  }
+  .err.show{display:block;}
+
+  /* Result */
+  .card-title{font-size:14px;font-weight:600;margin-bottom:4px;}
+  .hero{text-align:center;padding:14px 0 20px;border-bottom:1px solid var(--line);}
+  .hero-label{font-size:14px;font-weight:500;margin-bottom:10px;}
+  .hero-val{
+    font-size:56px;font-weight:700;line-height:1;letter-spacing:-.03em;
+    color:var(--green);font-variant-numeric:tabular-nums;
+  }
+  .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:13px 0;border-bottom:1px solid var(--line);}
+  .rows .row:last-child{border-bottom:0;}
+  .row span{font-size:15px;}
+  .row b{font-weight:600;font-variant-numeric:tabular-nums;}
+  .total{
+    display:none;margin-top:6px;padding:13px 14px;border-radius:10px;
+    background:var(--field);border:1px solid var(--line);font-size:15px;
+  }
+  .total.show{display:block;}
+  .total b{font-weight:700;font-variant-numeric:tabular-nums;}
+
+  @media (prefers-reduced-motion:reduce){*{transition:none !important;}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1><span class="dot"></span>Position Size Calculator</h1>
+
+  <div class="card">
+    <div class="field">
+      <label for="instrument">Instrument</label>
+      <div class="combo" id="combo">
+        <input id="instrument" type="text" role="combobox" aria-expanded="false" aria-controls="instList" aria-autocomplete="list" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Search, e.g. XAUUSD or gold">
+        <svg class="chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div class="list" id="instList" role="listbox" hidden></div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="account">Account size (USD)</label>
+      <input type="number" id="account" placeholder="5000" inputmode="decimal" step="any">
+    </div>
+
+    <div class="field">
+      <label for="risk" id="riskLabel">Risk per leg</label>
+      <div class="risk-row">
+        <input type="number" id="risk" inputmode="decimal" step="any" placeholder="0.5">
+        <div class="seg" id="seg" role="group" aria-label="Risk unit">
+          <button type="button" data-unit="pct" aria-pressed="true" class="on">%</button>
+          <button type="button" data-unit="usd" aria-pressed="false">$</button>
+        </div>
+      </div>
+      <div class="chips">
+        <button type="button" class="chip" data-pct="0.5">0.5%</button>
+        <button type="button" class="chip" data-pct="1">1%</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <div class="trow">
+        <span id="splitText">Split into 2 positions</span>
+        <button type="button" class="switch" id="splitSwitch" role="switch" aria-checked="true" aria-labelledby="splitText"></button>
+      </div>
+    </div>
+
+    <div class="row2-wrap">
+      <div class="row2">
+        <div class="field">
+          <label for="entry">Entry price</label>
+          <input type="number" id="entry" placeholder="0.00" inputmode="decimal" step="any">
+        </div>
+        <div class="field">
+          <label for="sl">Stop loss</label>
+          <input type="number" id="sl" placeholder="0.00" inputmode="decimal" step="any">
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="contract">Contract size (MT5 spec)</label>
+      <input type="number" id="contract" placeholder="e.g. 100" inputmode="decimal" step="any">
+    </div>
+
+    <div class="field">
+      <div class="trow">
+        <span id="fxText">Not USD-quoted</span>
+        <button type="button" class="switch" id="fxSwitch" role="switch" aria-checked="false" aria-labelledby="fxText"></button>
+      </div>
+      <div class="conv" id="conv">
+        <div class="conv-grid">
+          <div>
+            <label for="ccy">Profit currency</label>
+            <select id="ccy"></select>
+          </div>
+          <div>
+            <label for="rate" id="rateLabel">USDJPY rate</label>
+            <input type="number" id="rate" placeholder="Current rate" inputmode="decimal" step="any">
+          </div>
+        </div>
+        <p class="hint" id="hint" hidden>Enter how many units of the profit currency equal 1 USD.</p>
+      </div>
+    </div>
+
+    <div class="err" id="errBox" role="alert"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Result</div>
+    <div class="hero">
+      <div class="hero-label" id="lotLabel">Lot size (per leg)</div>
+      <div class="hero-val" id="lotOut">—</div>
+    </div>
+    <div class="rows">
+      <div class="row"><span id="riskRowLabel">Risk amount (per leg)</span><b id="riskOut">—</b></div>
+      <div class="row"><span>SL distance</span><b id="distOut">—</b></div>
+      <div class="row"><span>Value per lot</span><b id="vplOut">—</b></div>
+    </div>
+    <div class="total" id="splitOut">Total across both legs: <b id="splitVal">—</b> lots, risking <b id="splitRisk">—</b></div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+
+/* ---------- Instrument data ---------- */
+// s symbol, g group, n name, a search aliases, c default contract size, cur profit-currency hint
+const ORDER = ['Commodities','Indices','Forex','Crypto'];
+const I = [];
+const add = (g, s, n, a, extra) => I.push(Object.assign({g, s, n: n || '', a: a || ''}, extra || {}));
+
+add('Commodities','XAUUSD','Gold','xau',{c:100,cur:'USD'});
+add('Commodities','XAGUSD','Silver','xag',{cur:'USD'});
+add('Commodities','XPTUSD','Platinum','xpt',{cur:'USD'});
+add('Commodities','XPDUSD','Palladium','xpd',{cur:'USD'});
+add('Commodities','USOIL','WTI Crude Oil','oil crude wti xtiusd usousd',{cur:'USD'});
+add('Commodities','UKOIL','Brent Crude Oil','oil crude brent xbrusd ukousd',{cur:'USD'});
+add('Commodities','XNGUSD','Natural Gas','natgas ngas gas',{cur:'USD'});
+add('Commodities','COPPER','Copper','hg',{cur:'USD'});
+
+add('Indices','US30','Dow Jones 30','dow dj30 dji ws30 wall street',{cur:'USD'});
+add('Indices','US100','Nasdaq 100','nas100 nasdaq ustec ndx',{cur:'USD'});
+add('Indices','US500','S&P 500','spx500 spx sp500',{cur:'USD'});
+add('Indices','US2000','Russell 2000','russell rut',{cur:'USD'});
+add('Indices','JP225','Nikkei 225','nikkei jpn225 n225',{cur:'JPY'});
+add('Indices','UK100','FTSE 100','ftse',{cur:'GBP'});
+add('Indices','GER40','DAX 40','dax de40 ger30 de30',{cur:'EUR'});
+add('Indices','FRA40','CAC 40','cac',{cur:'EUR'});
+add('Indices','EU50','Euro Stoxx 50','stoxx50 sx5e',{cur:'EUR'});
+add('Indices','ESP35','IBEX 35','ibex spain',{cur:'EUR'});
+add('Indices','AUS200','ASX 200','asx australia',{cur:'AUD'});
+add('Indices','HK50','Hang Seng','hsi hong kong',{cur:'HKD'});
+
+['EURUSD','GBPUSD','USDJPY','USDCHF','AUDUSD','USDCAD','NZDUSD',
+ 'EURGBP','EURJPY','EURCHF','EURAUD','EURCAD','EURNZD',
+ 'GBPJPY','GBPCHF','GBPAUD','GBPCAD','GBPNZD',
+ 'AUDJPY','AUDCHF','AUDCAD','AUDNZD',
+ 'NZDJPY','NZDCHF','NZDCAD','CADJPY','CADCHF','CHFJPY',
+ 'USDMXN','USDZAR','USDTRY','USDSGD','USDNOK','USDSEK','USDHKD','USDCNH'
+].forEach(p => add('Forex', p, '', '', {c:100000, cur:p.slice(3)}));
+
+add('Crypto','BTCUSD','Bitcoin','btc',{c:1,cur:'USD'});
+add('Crypto','ETHUSD','Ethereum','eth',{cur:'USD'});
+add('Crypto','SOLUSD','Solana','sol',{cur:'USD'});
+add('Crypto','XRPUSD','XRP','ripple',{cur:'USD'});
+add('Crypto','LTCUSD','Litecoin','ltc',{cur:'USD'});
+add('Crypto','BNBUSD','BNB','binance',{cur:'USD'});
+add('Crypto','ADAUSD','Cardano','ada',{cur:'USD'});
+add('Crypto','DOGEUSD','Dogecoin','doge',{cur:'USD'});
+add('Crypto','DOTUSD','Polkadot','dot',{cur:'USD'});
+add('Crypto','LINKUSD','Chainlink','link',{cur:'USD'});
+add('Crypto','AVAXUSD','Avalanche','avax',{cur:'USD'});
+add('Crypto','BCHUSD','Bitcoin Cash','bch',{cur:'USD'});
+
+const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+I.forEach(it => {
+  it.h = norm(it.s + it.n + it.a);
+  it.words = [it.s, it.n, ...it.n.split(' '), ...it.a.split(' ')].map(norm).filter(Boolean);
+});
+
+/* Profit-currency conversion: which chart price to enter, and how to apply it.
+   div: USD value = native value / rate (rate = units of currency per 1 USD, e.g. USDJPY)
+   mul: USD value = native value x rate (rate = USD per 1 unit, e.g. GBPUSD)        */
+const CCY = {
+  JPY:{pair:'USDJPY',op:'div'}, CAD:{pair:'USDCAD',op:'div'}, CHF:{pair:'USDCHF',op:'div'},
+  HKD:{pair:'USDHKD',op:'div'}, SGD:{pair:'USDSGD',op:'div'}, NOK:{pair:'USDNOK',op:'div'},
+  SEK:{pair:'USDSEK',op:'div'}, MXN:{pair:'USDMXN',op:'div'}, ZAR:{pair:'USDZAR',op:'div'},
+  TRY:{pair:'USDTRY',op:'div'}, CNH:{pair:'USDCNH',op:'div'},
+  EUR:{pair:'EURUSD',op:'mul'}, GBP:{pair:'GBPUSD',op:'mul'}, AUD:{pair:'AUDUSD',op:'mul'}, NZD:{pair:'NZDUSD',op:'mul'},
+  OTHER:{pair:null,op:'div'}
+};
+Object.keys(CCY).forEach(k => {
+  const o = document.createElement('option');
+  o.value = k; o.textContent = k === 'OTHER' ? 'Other' : k;
+  $('ccy').appendChild(o);
+});
+
+/* ---------- State + persistence ---------- */
+const STORE = 'possize:v1';
+let prefs = {};
+try { prefs = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { prefs = {}; }
+prefs.inst = prefs.inst || {};
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify(prefs)); } catch (e) {} };
+const remember = (key, val) => {
+  const o = prefs.inst[current.s] || (prefs.inst[current.s] = {});
+  if (val === undefined || val === '') delete o[key]; else o[key] = val;
+  save();
+};
+
+let current = null, unit = 'pct', split = true, fx = false, ccy = 'OTHER';
+const num = id => { const v = parseFloat($(id).value); return isFinite(v) ? v : NaN; };
+const decs = s => { const m = String(s).match(/\.(\d+)/); return m ? m[1].length : 0; };
+const money = n => '$' + n.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+
+/* ---------- Instrument combobox ---------- */
+const input = $('instrument'), combo = $('combo'), list = $('instList');
+let dirty = false, opts = [], active = -1;
+
+function matches(q) {
+  const toks = q.split(/\s+/).map(norm).filter(Boolean);
+  if (!toks.length) return I.map(it => ({it, score:0}));
+  const out = [];
+  I.forEach(it => {
+    if (!toks.every(t => it.h.includes(t))) return;
+    const sym = norm(it.s);
+    const score = it.words.some(w => w.startsWith(toks[0])) ? 0 : sym.includes(toks[0]) ? 1 : 2;
+    out.push({it, score});
+  });
+  return out;
+}
+
+function addOpt(it, text) {
+  const el = document.createElement('div');
+  el.className = 'opt'; el.setAttribute('role', 'option'); el.id = 'opt' + opts.length;
+  if (text) {
+    el.textContent = text;
+  } else {
+    const a = document.createElement('span'); a.className = 'sym'; a.textContent = it.s;
+    const b = document.createElement('span'); b.className = 'nm'; b.textContent = it.n;
+    el.append(a, b);
+  }
+  el.addEventListener('mousedown', e => e.preventDefault());
+  el.addEventListener('click', () => choose(it));
+  list.appendChild(el);
+  opts.push({el, it});
+}
+
+function setActive(i, center) {
+  if (opts[active]) opts[active].el.classList.remove('active');
+  active = i;
+  if (!opts[i]) { input.removeAttribute('aria-activedescendant'); return; }
+  const el = opts[i].el;
+  el.classList.add('active');
+  input.setAttribute('aria-activedescendant', el.id);
+  const top = el.offsetTop, bottom = top + el.offsetHeight;
+  if (center) list.scrollTop = Math.max(0, top - list.clientHeight / 2 + el.offsetHeight / 2);
+  else if (top - 40 < list.scrollTop) list.scrollTop = Math.max(0, top - 40);
+  else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+}
+
+function renderList() {
+  const q = dirty ? input.value : '';
+  const res = matches(q);
+  list.textContent = ''; opts = []; active = -1;
+  ORDER.forEach(g => {
+    const items = res.filter(r => r.it.g === g).sort((a, b) => a.score - b.score);
+    if (!items.length) return;
+    const h = document.createElement('div');
+    h.className = 'grp'; h.setAttribute('role', 'presentation'); h.textContent = g;
+    list.appendChild(h);
+    items.forEach(r => addOpt(r.it));
+  });
+  const raw = q.trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '');
+  if (raw && !I.some(it => it.s === raw)) {
+    addOpt({s: raw, g: 'Custom', n: '', c: undefined, cur: undefined}, 'Use \u201C' + raw + '\u201D as a custom instrument');
+  }
+  if (!opts.length) {
+    const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'No matches'; list.appendChild(e);
+  }
+  if (dirty) setActive(opts.length ? 0 : -1);
+  else {
+    const idx = opts.findIndex(o => current && o.it.s === current.s);
+    if (idx >= 0) setActive(idx, true);
+    else list.scrollTop = 0;
+  }
+}
+
+function openList() {
+  combo.classList.add('open'); input.setAttribute('aria-expanded', 'true');
+  list.hidden = false; renderList();
+}
+function closeList() {
+  combo.classList.remove('open'); input.setAttribute('aria-expanded', 'false');
+  list.hidden = true;
+}
+function choose(it) {
+  selectInstrument(it); dirty = false; closeList(); input.blur();
+}
+
+input.addEventListener('focus', () => { dirty = false; openList(); setTimeout(() => input.select(), 0); });
+input.addEventListener('click', () => { if (list.hidden) openList(); });
+input.addEventListener('input', () => { dirty = true; openList(); });
+input.addEventListener('blur', () => {
+  setTimeout(() => { closeList(); dirty = false; if (current) input.value = current.s; }, 150);
+});
+input.addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); if (list.hidden) openList(); else setActive(Math.min(active + 1, opts.length - 1)); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); if (!list.hidden) setActive(Math.max(active - 1, 0)); }
+  else if (e.key === 'Enter') { if (!list.hidden && opts[active]) { e.preventDefault(); choose(opts[active].it); } }
+  else if (e.key === 'Escape') { closeList(); dirty = false; if (current) input.value = current.s; }
+});
+
+function selectInstrument(it) {
+  current = it;
+  input.value = it.s;
+  prefs.last = it.s;
+  const saved = prefs.inst[it.s] || {};
+  $('contract').value = saved.contract !== undefined ? saved.contract : (it.c !== undefined ? it.c : '');
+  const nonUsd = !!(it.cur && it.cur !== 'USD');
+  fx = saved.fx !== undefined ? saved.fx : (it.g === 'Forex' && nonUsd);
+  const prevCcy = ccy;
+  setCcy(saved.ccy || (nonUsd ? it.cur : 'OTHER'));
+  if (ccy !== prevCcy) $('rate').value = '';
+  syncFx();
+  save(); calc();
+}
+
+/* ---------- Currency conversion UI ---------- */
+function setCcy(c) {
+  ccy = CCY[c] ? c : 'OTHER';
+  $('ccy').value = ccy;
+  const d = CCY[ccy];
+  $('rateLabel').textContent = d.pair ? d.pair + ' rate' : 'Rate (units per 1 USD)';
+  $('hint').hidden = !!d.pair;
+}
+function syncFx() {
+  $('fxSwitch').setAttribute('aria-checked', String(fx));
+  $('conv').classList.toggle('show', fx);
+}
+$('fxSwitch').addEventListener('click', () => { fx = !fx; syncFx(); remember('fx', fx); calc(); });
+$('ccy').addEventListener('change', () => { setCcy($('ccy').value); $('rate').value = ''; remember('ccy', ccy); calc(); });
+
+/* ---------- Risk + split ---------- */
+function syncChips() {
+  const v = num('risk');
+  document.querySelectorAll('.chip').forEach(c =>
+    c.classList.toggle('on', unit === 'pct' && v === parseFloat(c.dataset.pct)));
+}
+function syncUnit() {
+  document.querySelectorAll('#seg button').forEach(b => {
+    const on = b.dataset.unit === unit;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+  });
+  $('risk').placeholder = unit === 'pct' ? '0.5' : '25';
+  syncChips();
+}
+function syncLabels() {
+  $('riskLabel').textContent = split ? 'Risk per leg' : 'Risk per trade';
+  $('lotLabel').textContent = split ? 'Lot size (per leg)' : 'Lot size';
+  $('riskRowLabel').textContent = split ? 'Risk amount (per leg)' : 'Risk amount';
+}
+function syncSplit() { $('splitSwitch').setAttribute('aria-checked', String(split)); syncLabels(); }
+function persist() {
+  prefs.account = $('account').value; prefs.risk = $('risk').value;
+  prefs.unit = unit; prefs.split = split; save();
+}
+
+$('seg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.unit === unit) return;
+  const account = num('account'), v = num('risk');
+  if (account > 0 && v > 0) {
+    $('risk').value = b.dataset.unit === 'usd' ? +(account * v / 100).toFixed(2) : +(v / account * 100).toFixed(3);
+  }
+  unit = b.dataset.unit; syncUnit(); persist(); calc();
+});
+document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => {
+  unit = 'pct'; $('risk').value = c.dataset.pct; syncUnit(); persist(); calc();
+}));
+$('splitSwitch').addEventListener('click', () => { split = !split; syncSplit(); persist(); calc(); });
+
+['account','risk'].forEach(id => $(id).addEventListener('input', () => { syncChips(); persist(); calc(); }));
+['entry','sl','rate'].forEach(id => $(id).addEventListener('input', calc));
+$('contract').addEventListener('input', () => { remember('contract', $('contract').value); calc(); });
+
+/* ---------- Calculation ---------- */
+function clearOut() {
+  ['lotOut','riskOut','distOut','vplOut'].forEach(id => { $(id).textContent = '—'; });
+  $('splitOut').classList.remove('show');
+}
+function calc() {
+  const err = $('errBox'); err.classList.remove('show'); err.textContent = '';
+  const account = num('account'), riskIn = num('risk');
+  const entry = num('entry'), sl = num('sl'), contract = num('contract');
+
+  const ready = riskIn > 0 && entry > 0 && sl > 0 && entry !== sl && contract > 0 && (unit === 'usd' || account > 0);
+  if (!ready) { clearOut(); return; }
+
+  const riskAmount = unit === 'pct' ? account * riskIn / 100 : riskIn;
+  const dist = Math.abs(entry - sl);
+  let vpl = dist * contract;
+
+  if (fx) {
+    const rate = num('rate'), d = CCY[ccy];
+    if (!(rate > 0)) {
+      err.textContent = 'Enter the ' + (d.pair ? d.pair + ' rate' : 'conversion rate') + ' to convert into USD.';
+      err.classList.add('show'); clearOut(); return;
+    }
+    vpl = d.op === 'div' ? vpl / rate : vpl * rate;
+  }
+
+  // 1e-9 guards against float error (e.g. 0.29 * 100 = 28.999999999999996)
+  const lots = Math.floor(riskAmount / vpl * 100 + 1e-9) / 100;
+  if (lots < 0.01) {
+    err.textContent = 'Lot size is below 0.01. The stop is too wide for this risk.';
+    err.classList.add('show');
+  }
+
+  const dd = Math.min(5, Math.max(decs($('entry').value), decs($('sl').value)));
+  $('lotOut').textContent = lots >= 0.01 ? lots.toFixed(2) : '0.00';
+  $('riskOut').textContent = money(riskAmount);
+  $('distOut').textContent = dist.toFixed(dd);
+  $('vplOut').textContent = money(vpl);
+
+  if (split) {
+    $('splitVal').textContent = (lots * 2).toFixed(2);
+    $('splitRisk').textContent = money(riskAmount * 2);
+    $('splitOut').classList.add('show');
+  } else {
+    $('splitOut').classList.remove('show');
+  }
+}
+
+/* ---------- Init ---------- */
+$('account').value = prefs.account !== undefined ? prefs.account : '';
+$('risk').value = prefs.risk !== undefined ? prefs.risk : '0.5';
+unit = prefs.unit === 'usd' ? 'usd' : 'pct';
+split = prefs.split !== false;
+syncUnit(); syncSplit();
+selectInstrument(
+  I.find(x => x.s === prefs.last) ||
+  (prefs.last ? {s: prefs.last, g: 'Custom', n: ''} : I.find(x => x.s === 'XAUUSD'))
+);
+
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('service-worker.js').catch(() => {}));
+}
+})();
+</script>
+</body>
+</html>
